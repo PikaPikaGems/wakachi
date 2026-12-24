@@ -115,6 +115,15 @@ test("parseNumber and numberPieces", () => {
   assert.equal(numberPieces(0).join(""), "ゼロ");
 });
 
+test("one word: 土曜日, どうして; どう + する stays split", () => {
+  assert.equal(read("土曜日だった"), "土曜日(どようび) だっ(だっ) た(た)");
+  assert.equal(read("何曜日"), "何曜日(なんようび)");
+  assert.equal(read("どうして泣く"), "どうして(どうして) 泣く(なく)");
+  assert.equal(read("どうしても"), "どうして(どうして) も(も)");
+  assert.equal(read("どうしている"), "どう(どう) し(し) て(て) いる(いる)");
+  assert.equal(read("どうした"), "どう(どう) し(し) た(た)");
+});
+
 test("compound endings: じん, じょ, じゅう, がいしゃ, どおり, び, dates", () => {
   const cases = {
     "社会人": "しゃかいじん", "管理人": "かんりにん", "研究所": "けんきゅうじょ", "事務所": "じむしょ",

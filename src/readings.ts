@@ -24,7 +24,10 @@ const WORDS: Record<string, string> = {
 
 /** Runs of words Sudachi splits that are one word: 同一人 (同 + 一人, not ひとり), 一昨日 (一昨 + 日, not いっさくひ). Matched like the app's own readings. */
 const RUNS: Record<string, string> = { "同一人": "どういつにん", "給料日前": "きゅうりょうびまえ",
-  "一昨日": "おととい", "一昨年": "おととし", "一昨昨日": "さきおととい" };
+  "一昨日": "おととい", "一昨年": "おととし", "一昨昨日": "さきおととい", "どうして": "どうして", "何曜日": "なんようび",
+  ...Object.fromEntries(Object.entries({ "月": "げつ", "火": "か", "水": "すい", "木": "もく", "金": "きん", "土": "ど", "日": "にち" }).map(([k, v]) => [`${k}曜日`, `${v}ようび`])) };
+// どうして is "why", one word; before these it is どう + する ("how is ... doing": 最近どうしている, どうしてほしい)
+const NOT_WHY_BEFORE = new Set(["いる", "居る", "ほしい", "欲しい", "くれる", "もらう", "あげる", "やる", "おく", "しまう"]);
 
 const FAMILY: Record<string, string> = { "父": "トウ", "母": "カア", "兄": "ニイ", "姉": "ネエ" };
 const FAMILY_AFTER = new Set(["さん", "ちゃん", "様", "さま"]);
@@ -314,6 +317,7 @@ function applyOwn(ws: Morpheme[], own: Record<string, string>): Morpheme[] {
       if (!k.startsWith(ws[i].surface)) continue;
       let s = "", j = i;
       while (j < ws.length && s.length < k.length) s += ws[j++].surface;
+      if (own === RUNS && k === "どうして" && NOT_WHY_BEFORE.has(ws[j]?.dictionaryForm ?? "")) continue;
       if (s === k) { hit = { j, reading: toKatakana(own[k]) }; break; }
     }
     if (!hit) { out.push(ws[i]); continue; }
