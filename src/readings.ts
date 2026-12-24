@@ -19,11 +19,15 @@ const toKatakana = (s: string) => s.replace(/[ぁ-ゖ]/g, (c) => String.fromChar
 /** Same surface, any context. */
 const WORDS: Record<string, string> = {
   "私": "ワタシ", "明日": "アシタ", "日本": "ニホン", "一度": "イチド", "何人": "ナンニン", "何分": "ナンプン", "上手": "ジョウズ",
-  "或いは": "アルイハ", "若しくは": "モシクハ", "所謂": "イワユル", "煩い": "ウルサイ", "不味い": "マズイ",
+  "何時頃": "ナンジゴロ", "何時ごろ": "ナンジゴロ", "或いは": "アルイハ", "若しくは": "モシクハ", "所謂": "イワユル", "煩い": "ウルサイ", "不味い": "マズイ",
 };
 
-/** Runs of words Sudachi splits that are one word: 同一人 (同 + 一人, not ひとり). Matched like the app's own readings. */
-const RUNS: Record<string, string> = { "同一人": "どういつにん" };
+/** Runs of words Sudachi splits that are one word: 同一人 (同 + 一人, not ひとり), 一昨日 (一昨 + 日, not いっさくひ). Matched like the app's own readings. */
+const RUNS: Record<string, string> = { "同一人": "どういつにん", "給料日前": "きゅうりょうびまえ",
+  "一昨日": "おととい", "一昨年": "おととし", "一昨昨日": "さきおととい", "どうして": "どうして", "何曜日": "なんようび",
+  ...Object.fromEntries(Object.entries({ "月": "げつ", "火": "か", "水": "すい", "木": "もく", "金": "きん", "土": "ど", "日": "にち" }).map(([k, v]) => [`${k}曜日`, `${v}ようび`])) };
+// どうして is "why", one word; before these it is どう + する ("how is ... doing": 最近どうしている, どうしてほしい)
+const NOT_WHY_BEFORE = new Set(["いる", "居る", "ほしい", "欲しい", "くれる", "もらう", "あげる", "やる", "おく", "しまう"]);
 
 const FAMILY: Record<string, string> = { "父": "トウ", "母": "カア", "兄": "ニイ", "姉": "ネエ" };
 const FAMILY_AFTER = new Set(["さん", "ちゃん", "様", "さま"]);
@@ -45,6 +49,15 @@ const GAISHA_AFTER = new Set(["株式", "子", "親", "合同", "合資", "有�
 const neighbour = (w: Morpheme | undefined) => (w && w.pos !== "空白" ? w : null);
 const nextWord = (ws: Morpheme[], i: number) => neighbour(ws[i + 1]);
 const prevWord = (ws: Morpheme[], i: number) => neighbour(ws[i - 1]);
+
+/** 何時 that is いつ: 何時も, 何時でも, 何時までも, 何時か, 何時しか, 何時の間にか, 何時になく (今何時か stays なんじ). */
+function isItsu(ws: Morpheme[], i: number) {
+  const next = nextWord(ws, i)?.surface ?? "", then = nextWord(ws, i + 1)?.surface ?? "";
+  if (next === "か") return prevWord(ws, i)?.surface !== "今";
+  if (["も", "でも", "しか", "ぞや"].includes(next)) return true;
+  if (["で", "まで"].includes(next)) return then === "も";
+  return (next === "の" && ["間", "世"].includes(then)) || (next === "に" && then === "なく");
+}
 
 function fixWord(ws: Morpheme[], i: number) {
   const w = ws[i];
@@ -72,14 +85,19 @@ function fixWord(ws: Morpheme[], i: number) {
   if (w.surface === "所" && w.reading === "ショ" && after(JO_AFTER)) return "ジョ";
   // 世界中, 一日中: じゅう ("throughout"; 会議中 stays ちゅう)
   if (w.surface === "中" && w.reading === "チュウ" && after(JUU_AFTER)) return "ジュウ";
-  // 株式会社, 保険会社: がいしゃ after a noun
-  if (w.surface === "会社" && prev && (GAISHA_AFTER.has(prev.surface) || (prev.pos === "名詞" && !prev.tags.includes("数詞")) || prev.pos === "接頭辞")) return "ガイシャ";
+  // 株式会社, 保険会社: がいしゃ after a noun (not after one used as an adverb: 毎日会社に行く, 近く会社を辞める; not 会社員)
+  if (w.surface === "会社" && next?.surface !== "員" && prev && (GAISHA_AFTER.has(prev.surface)
+    || (prev.pos === "名詞" && !prev.tags.includes("数詞") && prev.posDetail[2] !== "副詞可能") || prev.pos === "接頭辞")) return "ガイシャ";
   // 予定通り, いつも通り, 今まで通り: どおり (その通り, 言う通り stay とおり)
   if (w.surface === "通り" && w.reading === "トオリ" && prev && (["名詞", "代名詞", "副詞", "接尾辞"].includes(prev.pos) || prev.surface === "まで")) return "ドオリ";
   // この前, その前, あの前: まえ (Sudachi says ぜん before 、)
   if (w.surface === "前" && w.reading === "ゼン" && ["この", "その", "あの"].includes(prev?.surface ?? "")) return "マエ";
-  // 誕生日, 金曜日
-  if (w.surface === "日" && ((prev?.surface ?? "") === "誕生" || prev?.surface.endsWith("曜"))) return "ビ";
+  // 金曜日; 誕生日, 給料日, 定休日: び after a noun of two or more letters (月日 stays つきひ)
+  if (w.surface === "日" && prev?.surface.endsWith("曜")) return "ビ";
+  if (w.surface === "日" && ["ヒ", "ニチ"].includes(w.reading) && prev?.pos === "名詞" && prev.surface.length > 1
+    && ["サ変可能", "一般"].includes(prev.posDetail[2])) return "ビ";
+  // 何時に, 何時ですか: なんじ (Sudachi says いつ or なんどき); いつ何時 is なんどき
+  if (w.surface === "何時" && ["イツ", "ナンドキ"].includes(w.reading)) return isItsu(ws, i) ? "イツ" : prev?.surface === "いつ" ? "ナンドキ" : "ナンジ";
   // 気に入る: いる, not はいる
   if (w.dictionaryForm === "入る" && w.reading.startsWith("ハイ") && (prev?.surface ?? "") === "に" && prevWord(ws, ws.indexOf(prev!))?.surface === "気") return w.reading.slice(1);
   // 一日 / 1日: ついたち only after a month (4月1日), else いちにち (一日中, 1日に3回)
@@ -299,6 +317,7 @@ function applyOwn(ws: Morpheme[], own: Record<string, string>): Morpheme[] {
       if (!k.startsWith(ws[i].surface)) continue;
       let s = "", j = i;
       while (j < ws.length && s.length < k.length) s += ws[j++].surface;
+      if (own === RUNS && k === "どうして" && NOT_WHY_BEFORE.has(ws[j]?.dictionaryForm ?? "")) continue;
       if (s === k) { hit = { j, reading: toKatakana(own[k]) }; break; }
     }
     if (!hit) { out.push(ws[i]); continue; }
