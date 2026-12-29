@@ -286,7 +286,7 @@ no reading.
 | 1,000円, 3.14, ０１２ | いちれいれいれいえん, さん．いちよん, れいいちに | せんえん, さんてんいちよん, ぜろいちに |
 
 Counters with sound changes: 回 個 階 課 ヶ月 曲 件 軒 校, 歳 冊 週 週間 通 着 頭 点 足, 本 杯 匹 分 泊 発 歩 票 品, 時 時間 年 円
-月 人 日 つ. After other counters, the number is corrected and the counter keeps Sudachi's reading.
+月 人 日 つ, 箱 晩 (ひとはこ, ふたばん), 対 (一対 いっつい; a score like 3対2 stays たい). After other counters, the number is corrected and the counter keeps Sudachi's reading.
 
 Add or change your own; they are applied last, so they win:
 

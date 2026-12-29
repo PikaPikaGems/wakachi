@@ -170,7 +170,7 @@ export function numberPieces(n: number): string[] {
 // last pieces; h: how the counter's own ハ-row sound changes (p after a cut-short number, and after ン if "p" / "b").
 const GEM_KST = ["イチ", "ハチ", "ジュウ"];               // 1, 8, 10: いっさい, はっさつ, じゅっこ
 const GEM_K = [...GEM_KST, "ロク", "ヒャク"];               // + 6, 100 before か-row: ろっかい, ひゃっこ
-interface CounterRule { gem?: string[]; h?: "p" | "b"; pAfterYon?: boolean; afterN?: string; four?: string; seven?: string; nine?: string }
+interface CounterRule { native?: boolean; gem?: string[]; h?: "p" | "b"; pAfterYon?: boolean; afterN?: string; four?: string; seven?: string; nine?: string }
 const COUNTERS: Record<string, CounterRule> = {
   // か-row
   "回": { gem: GEM_K }, "個": { gem: GEM_K }, "階": { gem: GEM_K, afterN: "ガイ" }, "課": { gem: GEM_K },
@@ -184,6 +184,10 @@ const COUNTERS: Record<string, CounterRule> = {
   "本": { gem: GEM_K, h: "b" }, "杯": { gem: GEM_K, h: "b" }, "匹": { gem: GEM_K, h: "b" },
   "分": { gem: GEM_K, h: "p", pAfterYon: true }, "泊": { gem: GEM_K, h: "p" }, "発": { gem: GEM_K, h: "p" },
   "歩": { gem: GEM_K, h: "p" }, "票": { gem: GEM_K, h: "p" }, "品": { gem: GEM_K, h: "p" },
+  // ひと / ふた for 1 and 2, then いち, に, さん...: ひとはこ, ふたはこ, さんぱこ, よんはこ; ひとばん, ふたばん, さんばん
+  "箱": { native: true, gem: GEM_K, h: "p" }, "晩": { native: true },
+  // a pair: いっつい, につい (3対2, a score or ratio, is たい: see fixNumbers)
+  "対": { gem: GEM_KST },
   // no sound change, but よ / し / く for 4, 7, 9
   "時": { four: "ヨ", seven: "シチ", nine: "ク" }, "時間": { four: "ヨ" }, "年": { four: "ヨ" }, "円": { four: "ヨ" },
   "月": { four: "シ", seven: "シチ", nine: "ク" }, "人": { four: "ヨ" },
@@ -193,16 +197,17 @@ const BASE: Record<string, string> = { "回": "カイ", "個": "コ", "階": "�
   "週間": "シュウカン", "通": "ツウ", "着": "チャク", "頭": "トウ", "点": "テン", "足": "ソク", "本": "ホン", "杯": "ハイ", "匹": "ヒキ",
   "分": "フン", "泊": "ハク", "発": "ハツ", "歩": "ホ", "票": "ヒョウ", "品": "ヒン", "時": "ジ", "時間": "ジカン", "年": "ネン",
   "円": "エン", "月": "ガツ", "人": "ニン",
-  "等": "トウ", "説": "セツ", "句": "ク" };
+  "等": "トウ", "説": "セツ", "句": "ク", "箱": "ハコ", "晩": "バン", "対": "ツイ" };
 const H_TO: Record<"b" | "p", Record<string, string>> = { b: { "ハ": "バ", "ヒ": "ビ", "フ": "ブ", "ヘ": "ベ", "ホ": "ボ" }, p: { "ハ": "パ", "ヒ": "ピ", "フ": "プ", "ヘ": "ペ", "ホ": "ポ" } };
 
 // Whole words: number + counter read as one (they become one word, so furigana spans both)
 const DAYS: Record<number, string> = { 1: "ツイタチ", 2: "フツカ", 3: "ミッカ", 4: "ヨッカ", 5: "イツカ", 6: "ムイカ", 7: "ナノカ", 8: "ヨウカ", 9: "ココノカ", 10: "トオカ", 14: "ジュウヨッカ", 20: "ハツカ", 24: "ニジュウヨッカ" };
 const TSU: Record<number, string> = { 1: "ヒトツ", 2: "フタツ", 3: "ミッツ", 4: "ヨッツ", 5: "イツツ", 6: "ムッツ", 7: "ナナツ", 8: "ヤッツ", 9: "ココノツ" };
 const PEOPLE: Record<number, string> = { 1: "ヒトリ", 2: "フタリ" };
+const NATIVE: Record<number, string> = { 1: "ヒト", 2: "フタ" };
 const FURI: Record<number, string> = { 1: "ヒトフリ", 2: "フタフリ" }; // 1振り, 2振り (swings, swords); no fixed reading from 3 on
-// Nouns Sudachi doesn't tag as counters (助数詞) that count after a number: 1句 いっく, 1説 いっせつ
-const COUNTER_NOUNS = new Set(["句", "説"]);
+// Nouns Sudachi doesn't tag as counters (助数詞) that count after a number: 1句 いっく, 1説 いっせつ, 4箱 よんはこ
+const COUNTER_NOUNS = new Set(["句", "説", "箱", "晩", "対"]);
 const isCounter = (w: Morpheme) => w.tags.includes("助数詞") || w.pos === "接尾辞" || COUNTER_NOUNS.has(w.surface);
 
 const CUT: Record<string, string> = { "イチ": "イッ", "ロク": "ロッ", "ハチ": "ハッ", "ジュウ": "ジュッ", "ヒャク": "ヒャッ" };
@@ -225,6 +230,7 @@ export function countReading(n: number | null, pieces: string[], counter: string
   if ((counter === "歳" || counter === "才") && n === 20) return { whole: "ハタチ" };
   const rule = COUNTERS[counter];
   if (!rule) return null;
+  if (rule.native && NATIVE[n!]) return { number: NATIVE[n!], counter: BASE[counter] };
   const head = pieces.slice(0, -1).join("");
   let last = pieces.at(-1)!;
   let reading = BASE[counter];
@@ -287,6 +293,8 @@ function fixNumbers(ws: Morpheme[]): Morpheme[] {
 
     let counter: Morpheme | null = ws[j];
     if (counter?.surface === "分" && ws[j + 1]?.surface === "の") counter = null; // 三分の一: a fraction, さんぶん
+    // 3対2, 一対一, 一対多: a score or ratio, たい (Sudachi's reading), not the counter つい
+    if (counter?.surface === "対" && ws[j + 1] && (isNumeralWord(ws[j + 1]) || ws[j + 1].surface === "多")) counter = null;
     if (n === 0 && decimal < 0 && counter?.tags.includes("助数詞")) pieces = ["レイ"]; // 零時, 0時: れいじ
     const hasRule = counter && decimal < 0 && isCounter(counter) && countReading(n, pieces, counter.surface);
     // one kanji numeral on its own (零, 億, 十): Sudachi's reading fits better than a computed one
